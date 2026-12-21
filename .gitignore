@@ -1,0 +1,23 @@
+# Dependencies and runtime state
+node_modules/
+run/
+logs/
+data/
+certs/
+test/tokens/
+test/softhsm2.conf
+scripts/__pycache__/
+__pycache__/
+*.pyc
+*.log
+.env
+.DS_Store
+.scba-deps-hash
+
+# Private keys / local TLS material
+*.key
+*.p12
+*.pfx
+
+# Vendor PKCS#11 driver (not covered by the project license)
+drivers/libcastle.so
