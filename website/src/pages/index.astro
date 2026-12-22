@@ -1,0 +1,58 @@
+---
+import '../styles/global.css';
+const base = import.meta.env.BASE_URL;
+const repo = 'https://github.com/ArkFlame/FlameXSign';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101310" />
+    <meta name="description" content="A local Linux bridge for SCBA digital signing with ePass2003 and PKCS#11." />
+    <title>FlameXSign — Digital signing, locally</title>
+    <link rel="icon" type="image/svg+xml" href={`${base}flame.svg`} />
+  </head>
+  <body>
+    <header class="topbar wrap">
+      <a class="brand" href={base} aria-label="FlameXSign home"><span class="mark" aria-hidden="true">F</span><span>Flame<span class="accent">X</span>Sign</span></a>
+      <nav aria-label="Main navigation"><a href="#how">How it works</a><a href="#install">Get started</a><a href={`${repo}/blob/main/docs/GUIA_ES.md`}>Español</a><a class="nav-github" href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
+    </header>
+    <main>
+      <section class="hero wrap">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse"></span> OPEN SOURCE · LINUX · PKCS#11</p>
+          <h1>Signing should<br />just <span class="gradient-text">work.</span></h1>
+          <p class="lede">A local bridge that helps Linux users sign SCBA documents with ePass2003 tokens. Your signing key stays on your token.</p>
+          <div class="actions"><a class="button primary" href="#install">Get started <span aria-hidden="true">→</span></a><a class="button secondary" href={repo}>Explore the source <span aria-hidden="true">↗</span></a></div>
+          <p class="fine">Automated installer currently targets Debian and Ubuntu. Other distributions may need manual setup.</p>
+        </div>
+        <div class="visual" aria-label="Illustration of a secure local signing bridge">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="core"><span class="core-mark">F</span><span>LOCAL<br />SIGNING</span></div>
+          <div class="node node-token"><span class="node-icon">▰</span><span>ePass2003<small>PKCS#11 token</small></span></div>
+          <div class="node node-browser"><span class="node-icon">◉</span><span>SCBA<small>Browser workflow</small></span></div>
+          <div class="connector c-one"></div><div class="connector c-two"></div>
+          <span class="spark spark-a"></span><span class="spark spark-b"></span>
+        </div>
+      </section>
+      <section class="proof wrap" aria-label="Project characteristics"><div><strong>Local first</strong><span>Bridge runs on your computer</span></div><div><strong>Hardware-backed</strong><span>Private key remains on token</span></div><div><strong>Open source</strong><span>Review the code and protocol</span></div></section>
+      <section class="section wrap" id="how">
+        <div class="section-heading"><p class="eyebrow">A SMALL BRIDGE, A CLEAR FLOW</p><h2>From token to signature.</h2><p>FlameXSign connects the browser’s signing request to your PKCS#11 token through a local service.</p></div>
+        <div class="steps"><article><span class="step-no">01</span><h3>Connect your token</h3><p>Install the compatible middleware and connect your ePass2003 device.</p></article><article><span class="step-no">02</span><h3>Start the bridge</h3><p>Run diagnostics, then start the local service and confirm its health check.</p></article><article><span class="step-no">03</span><h3>Sign in SCBA</h3><p>Open the signing flow in Firefox and approve the operation with your token PIN.</p></article></div>
+      </section>
+      <section class="install-section" id="install"><div class="wrap install-grid"><div><p class="eyebrow">YOUR FIRST FEW MINUTES</p><h2>Start with a<br /><span class="accent">health check.</span></h2><p>Follow the full guide for prerequisites, browser trust, troubleshooting and rollback. The commands below are for Debian or Ubuntu.</p><a class="text-link" href={`${repo}/blob/main/README.md`}>Read the complete setup guide <span aria-hidden="true">↗</span></a><p class="es-link">¿Preferís español? <a href={`${repo}/blob/main/docs/GUIA_ES.md`}>Abrí la guía en español ↗</a></p></div><div class="terminal"><div class="terminal-bar"><span></span><span></span><span></span><small>terminal</small></div><pre><code><span class="comment"># Get FlameXSign</span>
+git clone https://github.com/ArkFlame/FlameXSign.git
+cd FlameXSign
+
+<span class="comment"># Check system and token dependencies</span>
+bash scripts/diagnose.sh
+
+<span class="comment"># Install and start the local bridge</span>
+bash install.sh</code></pre><div class="terminal-note"><span class="check">✓</span> Start by reading the prerequisites in the README.</div></div></div></section>
+      <section class="section wrap feature-grid"><div><p class="eyebrow">BUILT FOR PRACTICAL USE</p><h2>Clarity at every step.</h2><p>Local signing involves sensitive credentials and hardware. FlameXSign aims to make setup observable and recovery straightforward.</p></div><div class="feature-list"><article><span class="feature-icon">⌁</span><div><h3>Useful diagnostics</h3><p>Check common dependencies and token visibility before you troubleshoot the browser.</p></div></article><article><span class="feature-icon">⟲</span><div><h3>Recoverable setup</h3><p>Review the rollback and uninstall steps before changing your system.</p></div></article><article><span class="feature-icon">⌘</span><div><h3>Protocol notes</h3><p>Understand the SCBA request flow and bridge behavior in the project documentation.</p></div></article></div></section>
+      <section class="closing wrap"><div class="closing-card"><div><p class="eyebrow">OPEN SOURCE · COMMUNITY BUILT</p><h2>Make Linux signing<br />a little less painful.</h2></div><a class="button primary" href={repo}>View FlameXSign on GitHub <span aria-hidden="true">↗</span></a></div></section>
+    </main>
+    <footer class="wrap footer"><a class="brand" href={base}><span class="mark" aria-hidden="true">F</span><span>Flame<span class="accent">X</span>Sign</span></a><p>Local signing bridge for Linux · SCBA · ePass2003</p><div><a href={`${repo}/blob/main/docs/PROTOCOL_SCBA.md`}>Protocol</a><a href={`${repo}/blob/main/SECURITY.md`}>Security</a><a href={repo}>Source</a></div></footer>
+  </body>
+</html>

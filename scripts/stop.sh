@@ -13,7 +13,7 @@ if ! kill -0 "$PID" 2>/dev/null; then
   exit 0
 fi
 CMD="$(tr '\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
-if [[ "$CMD" != *"scba-epass-bridge"* || "$CMD" != *"src/cli.js"* ]]; then
+if [[ "$CMD" != *"$ROOT/src/cli.js"* ]]; then
   echo "El PID $PID no corresponde al puente scba-epass-bridge; no se detiene."
   exit 1
 fi

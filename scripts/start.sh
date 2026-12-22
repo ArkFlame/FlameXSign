@@ -37,6 +37,7 @@ for i in $(seq 1 30); do
   if ! kill -0 "$PID" 2>/dev/null; then
     echo "El puente terminó inesperadamente. Últimas líneas del log:"
     tail -20 "$LOG_FILE" || true
+    rm -f "$PID_FILE"
     exit 1
   fi
   if curl -fsS --cacert "$ROOT/certs/local-ca.crt" --max-time 1 "https://localhost:${PORT}/version" >/dev/null 2>&1; then
@@ -48,4 +49,7 @@ for i in $(seq 1 30); do
 done
 
 echo "El puente no respondió en https://localhost:${PORT}/version. Revise $LOG_FILE"
+kill -TERM "$PID" 2>/dev/null || true
+wait "$PID" 2>/dev/null || true
+rm -f "$PID_FILE"
 exit 1
