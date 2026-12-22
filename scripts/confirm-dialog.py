@@ -87,9 +87,15 @@ def main():
     content.set_border_width(18)
 
     header = Gtk.Label()
+    action = "Confirmar descarga" if args.ok_label == "Descargar" else "Confirmar firma"
+    explanation = (
+        "Revisá el nombre del archivo y el origen antes de permitir la descarga."
+        if args.ok_label == "Descargar"
+        else "Revisá el origen, el documento y el certificado antes de continuar."
+    )
     header.set_markup(
-        "<b><span size='large'>Confirmar firma</span></b>\n"
-        "<span size='small'>Revisá el origen, el documento y el certificado antes de continuar.</span>"
+        f"<b><span size='large'>{action}</span></b>\n"
+        f"<span size='small'>{explanation}</span>"
     )
     header.set_xalign(0)
     header.set_line_wrap(True)

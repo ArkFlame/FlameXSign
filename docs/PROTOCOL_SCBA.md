@@ -215,11 +215,14 @@ En modo URL: `contentType: "files"`, `files: ["https://..."]`, `bytes: null` y
 - **[observado]** SCBA menciona compatibilidad PDF/A-1 (ISO 19005-1) en sus
   mensajes de error. El puente no valida PDF/A; **[asumido]** que los adjuntos
   SCBA se firmarán correctamente con `pdf-lib`/`@signpdf`.
-- **[derivado]** Para `contentType: "files"` el puente solo descarga HTTPS
-  desde orígenes allowlist (por defecto `https://notificaciones.scba.gov.ar`),
-  sin credenciales/cookies, sin redirecciones fuera del origen, con límite de
-  tamaño y verificando magic `%PDF-`. Si SCBA exige cookies de sesión para el
-  adjunto, la descarga remota fallará y será necesario que SCBA envíe bytes.
+- **[derivado]** Para `contentType: "files"` el puente solicita aprobación local
+  antes de cada descarga HTTPS. Muestra el nombre del archivo y el origen; cada
+  destino de redirección requiere una nueva aprobación. Cualquier origen HTTPS
+  público se admite tras aceptar. No se envían cookies ni credenciales, y se
+  bloquean destinos loopback, privados, link-local y reservados incluso tras
+  resolver DNS. Se mantienen límites de tiempo/tamaño y la validación `%PDF-`.
+  Si SCBA exige cookies de sesión para el adjunto, la descarga remota fallará y
+  será necesario que SCBA envíe bytes.
 
 ## Flujo SCBA observado (sin enviar nada real)
 

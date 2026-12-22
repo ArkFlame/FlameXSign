@@ -39,6 +39,8 @@ scripts/diagnose.sh
 3. Open the SCBA notifications portal in a browser profile that trusts FlameXSign's local CA. If the browser asks to allow access to the local network, allow it for the portal.
 4. Test with a non-sensitive document first. The first signature request from each web origin asks for confirmation. Accepting it allows that exact origin to request later signatures without another prompt; review or revoke origins in the dashboard.
 
+When SCBA supplies a PDF as a URL, FlameXSign asks locally before downloading it. The prompt shows the file name and HTTPS source; canceling prevents the request, and every redirect target needs its own approval. Any public HTTPS source can be used after approval. Local, private, link-local and reserved network addresses are blocked, and the download has a time and size limit.
+
 Do not use an actual court filing as a setup test. Follow SCBA's official process for real submissions and verify the signed output independently.
 
 ## Browser certificate and token notes

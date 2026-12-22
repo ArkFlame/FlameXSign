@@ -23,30 +23,6 @@ function defaultPkcs11Module() {
   return candidates[0] || '/usr/lib/libcastle.so';
 }
 
-function parseOriginList(envValue, defaults, varName) {
-  const list = [...defaults];
-  if (envValue) {
-    for (const raw of String(envValue).split(',')) {
-      const o = raw.trim();
-      if (!o) continue;
-      if (o === '*' || /[*\s]/.test(o)) {
-        throw new Error('Origen no permitido en ' + varName + ': no se aceptan comodines');
-      }
-      let u;
-      try { u = new URL(o); } catch (_) { throw new Error('Origen inválido en ' + varName); }
-      if (u.protocol !== 'https:' || u.origin !== o.replace(/\/$/, '')) {
-        throw new Error('Cada origen permitido debe ser https://host[:puerto] exacto');
-      }
-      if (!list.includes(u.origin)) list.push(u.origin);
-    }
-  }
-  return list;
-}
-
-function parseFileOrigins(envValue) {
-  return parseOriginList(envValue, [SCBA_ORIGIN], 'SCBA_BRIDGE_FILE_ORIGINS');
-}
-
 function loadConfig(overrides = {}) {
   const port = Number(overrides.port || process.env.SCBA_BRIDGE_PORT || 14972);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Puerto inválido');
@@ -60,7 +36,6 @@ function loadConfig(overrides = {}) {
     identifier: IDENTIFIER,
     reportedVersion: REPORTED_VERSION,
     pkcs11Module: overrides.pkcs11Module || defaultPkcs11Module(),
-    fileOrigins: overrides.fileOrigins || parseFileOrigins(process.env.SCBA_BRIDGE_FILE_ORIGINS),
     allowRemotePdf: overrides.allowRemotePdf !== undefined
       ? overrides.allowRemotePdf
       : process.env.SCBA_BRIDGE_ALLOW_REMOTE_PDF !== '0',

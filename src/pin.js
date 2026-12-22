@@ -72,7 +72,7 @@ function promptPin({ title = 'ePass2003 — FlameXSign', description = 'Ingrese 
   }
 }
 
-function confirmWithZenity({ title, text }) {
+function confirmWithZenity({ title, text, okLabel = 'Firmar' }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flamexsign-confirm-'));
   const textFile = path.join(tmpDir, 'confirm.txt');
   try {
@@ -83,13 +83,48 @@ function confirmWithZenity({ title, text }) {
       '--filename=' + textFile,
       '--width=700',
       '--height=520',
-      '--ok-label=Firmar',
+      '--ok-label=' + okLabel,
       '--cancel-label=Cancelar',
       '--timeout=180',
     ], { timeout: 185000 });
     return r.status === 0;
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+  }
+}
+
+function confirmDownload({ title = 'Descargar PDF remoto — FlameXSign', text = '¿Permitir esta descarga?' } = {}) {
+  if (process.env.DISPLAY && fs.existsSync(CONFIRM_DIALOG_SCRIPT) && hasCommand('python3')) {
+    const r = spawnSync('python3', [
+      CONFIRM_DIALOG_SCRIPT,
+      '--title=' + title,
+      '--ok-label=Descargar',
+      '--cancel-label=Cancelar',
+      '--timeout=180',
+    ], { input: text, encoding: 'utf8', timeout: 185000 });
+    if (r.error && r.error.code === 'ETIMEDOUT') return false;
+    if (r.status === 0) return true;
+    if (r.status === 1) return false;
+  }
+  if (canUseZenity()) return confirmWithZenity({ title, text, okLabel: 'Descargar' });
+  let ttyFd;
+  try { ttyFd = fs.openSync('/dev/tty', 'r+'); } catch (_) {
+    throw new Error('No hay entorno gráfico ni terminal para confirmar la descarga');
+  }
+  try {
+    process.stderr.write(`\n${title}\n${text}\n¿Descargar? [s/N]: `);
+    const one = Buffer.alloc(1);
+    let line = '';
+    for (;;) {
+      const n = fs.readSync(ttyFd, one, 0, 1, null);
+      if (n === 0) break;
+      const c = String.fromCharCode(one[0]);
+      if (c === '\n' || c === '\r') break;
+      line += c;
+    }
+    return /^s(i)?$/i.test(line.trim());
+  } finally {
+    try { fs.closeSync(ttyFd); } catch (_) { /* ignore */ }
   }
 }
 
@@ -131,4 +166,4 @@ function confirmSign({ title = 'Confirmar firma — FlameXSign', text = '¿Desea
   }
 }
 
-module.exports = { promptPin, confirmSign, toSecretBuffer, zeroBuffer, cleanSecretOutput };
+module.exports = { promptPin, confirmSign, confirmDownload, toSecretBuffer, zeroBuffer, cleanSecretOutput };

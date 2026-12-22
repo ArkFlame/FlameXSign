@@ -8,7 +8,7 @@ const { certToInfo, matchCertFilter, hasCertFilter, certIsTimeValid } = require(
 const { signXmlEnveloped, verifyXmlSignature, pickHash } = require('./xmlsign');
 const { signPdfDetached, verifyPdfSignature } = require('./pdfsign');
 const { fetchPdfFromUrl } = require('./fetchpdf');
-const { promptPin, confirmSign, toSecretBuffer, zeroBuffer } = require('./pin');
+const { promptPin, confirmSign, confirmDownload, toSecretBuffer, zeroBuffer } = require('./pin');
 
 function httpError(status, code, message) {
   const e = new Error(message);
@@ -90,10 +90,11 @@ function mapTokenError(e) {
   }
 }
 
-function createBridgeServer({ config, token, logger, pinProvider, confirmProvider, httpsOptions }) {
+function createBridgeServer({ config, token, logger, pinProvider, confirmProvider, downloadConfirmProvider, httpsOptions }) {
   const log = logger || (() => {});
   const askPin = pinProvider || promptPin;
   const askConfirm = confirmProvider || confirmSign;
+  const askDownloadConfirm = downloadConfirmProvider || confirmDownload;
   const history = [];
   const historyLimit = 200;
   const trustedOrigins = new Set();
@@ -332,9 +333,12 @@ function createBridgeServer({ config, token, logger, pinProvider, confirmProvide
       }
       try {
         const remote = await fetchPdfFromUrl(body.files[0], {
-          allowedOrigins: config.fileOrigins,
           maxBytes: config.remotePdfMaxBytes,
           timeoutMs: config.remotePdfTimeoutMs,
+          confirmDownload: ({ filename, origin: sourceOrigin }) => askDownloadConfirm({
+            title: 'Descargar PDF remoto — FlameXSign',
+            text: `Una página solicita descargar un PDF para firmar.\n\nArchivo: ${filename}\nOrigen: ${sourceOrigin}\n\n¿Permitir esta descarga?`,
+          }),
         });
         docBuffer = remote.buffer;
         docSource = 'url';
@@ -470,7 +474,7 @@ function createBridgeServer({ config, token, logger, pinProvider, confirmProvide
         'Vigencia: ' + cert.validFromISO.slice(0, 10) + ' a ' + cert.validToISO.slice(0, 10),
       ];
       if (kind === 'pdf' && body.reason) confirmLines.push('Motivo: ' + String(body.reason).slice(0, 200));
-      if (docUrlOrigin) confirmLines.push('Documento remoto: ' + docUrlOrigin + ' (PDF descargado solo desde origen autorizado)');
+      if (docUrlOrigin) confirmLines.push('Documento remoto: ' + docUrlOrigin + ' (descarga aprobada localmente)');
       if (soleFallback) confirmLines.push('Aviso: el certHash solicitado no coincidió; se usará el único certificado con clave del token.');
       confirmLines.push('', 'El PIN se usa solo en el token; la clave privada no sale del ePass2003.');
       if (!trusted) {

@@ -54,6 +54,8 @@ El panel y la verificación usan el certificado local generado por FlameXSign. E
 
 No uses una presentación judicial real como prueba de configuración. Para trámites reales, sigue el procedimiento oficial de SCBA y verifica el documento firmado por separado.
 
+Si SCBA envía un PDF mediante una URL, FlameXSign pide autorización en una ventana local antes de descargarlo. Muestra el nombre del archivo y el origen HTTPS. Cancelar no realiza la descarga; cada destino de redirección vuelve a pedir permiso. Se acepta cualquier origen HTTPS público después de aprobarlo. Se bloquean direcciones locales, privadas, link-local y reservadas, con límites de tiempo y tamaño.
+
 ## Instalación manual
 
 En una distribución no cubierta por el instalador automático, instala Node.js 20+, npm, OpenSSL y el controlador PKCS#11 con las instrucciones de tu distribución y de Feitian. Luego:

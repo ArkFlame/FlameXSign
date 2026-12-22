@@ -6,6 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const https = require('https');
+const { EventEmitter } = require('events');
+const { Readable } = require('stream');
 const { execFileSync } = require('child_process');
 const { PDFDocument, StandardFonts } = require('pdf-lib');
 
@@ -19,6 +21,118 @@ const SOFTHSM_MODULE = process.env.SOFTHSM2_MODULE
   ].find((candidate) => fs.existsSync(candidate))
   || '/usr/lib/softhsm/libsofthsm2.so';
 
+const { fetchPdfFromUrl, isPublicAddress } = require('../src/fetchpdf');
+
+test('fetchPdfFromUrl requires approval per source and rejects redirects without fresh consent', async () => {
+  const calls = [];
+  const approvals = [];
+  const fakeRequest = (responses) => (options, callback) => {
+    calls.push(options);
+    const req = new EventEmitter();
+    req.end = () => setImmediate(() => {
+      const result = responses[options.path] || { statusCode: 404, headers: {}, body: Buffer.from('no') };
+      const res = Readable.from(result.body ? [result.body] : []);
+      res.statusCode = result.statusCode;
+      res.headers = result.headers;
+      callback(res);
+    });
+    req.destroy = (err) => req.emit('error', err);
+    return req;
+  };
+  const resolvePublic = async () => [{ address: '93.184.216.34', family: 4 }];
+  const source = 'https://documents.example.test/forms/final%20copy.pdf';
+  const pdf = Buffer.from('%PDF-1.4\n% prueba\n');
+
+  const approved = await fetchPdfFromUrl(source, {
+    resolveAddresses: resolvePublic,
+    requestImpl: fakeRequest({ '/forms/final%20copy.pdf': { statusCode: 200, headers: { 'content-type': 'application/pdf' }, body: pdf } }),
+    confirmDownload: async (details) => { approvals.push(details); return true; },
+  });
+  assert.equal(approved.buffer.subarray(0, 5).toString('latin1'), '%PDF-');
+  assert.equal(approvals[0].origin, 'https://documents.example.test');
+  assert.equal(approvals[0].filename, 'final copy.pdf');
+  assert.equal(calls.length, 1, 'an arbitrary HTTPS origin is used only after consent');
+  assert.equal(typeof calls[0].lookup, 'function', 'the request uses the validated DNS result');
+  await new Promise((resolve, reject) => calls[0].lookup('documents.example.test', {}, (err, address) => {
+    if (err) return reject(err);
+    assert.equal(address, '93.184.216.34', 'the connection is pinned to the address checked before consent');
+    resolve();
+  }));
+
+  calls.length = 0;
+  await assert.rejects(() => fetchPdfFromUrl('https://documents.example.test/secret.pdf', {
+    resolveAddresses: resolvePublic,
+    requestImpl: fakeRequest({ '/secret.pdf': { statusCode: 200, headers: {}, body: pdf } }),
+    confirmDownload: async () => false,
+  }), /cancelada/);
+  assert.equal(calls.length, 0, 'canceling starts no request');
+
+  calls.length = 0;
+  approvals.length = 0;
+  await assert.rejects(() => fetchPdfFromUrl('https://documents.example.test/start.pdf', {
+    resolveAddresses: resolvePublic,
+    requestImpl: fakeRequest({
+      '/start.pdf': { statusCode: 302, headers: { location: 'https://cdn.example.test/final.pdf' } },
+      '/final.pdf': { statusCode: 200, headers: {}, body: pdf },
+    }),
+    confirmDownload: async (details) => { approvals.push(details); return approvals.length === 1; },
+  }), /cancelada/);
+  assert.deepEqual(approvals.map((item) => item.origin), ['https://documents.example.test', 'https://cdn.example.test']);
+  assert.equal(calls.length, 1, 'redirect target is not downloaded without consent');
+});
+
+test('fetchPdfFromUrl blocks internal targets, HTTP, credentials, invalid PDFs and oversized data', async () => {
+  let requests = 0;
+  const fakeRequest = (body) => (options, callback) => {
+    requests += 1;
+    const req = new EventEmitter();
+    req.end = () => setImmediate(() => {
+      const res = Readable.from([body]);
+      res.statusCode = 200;
+      res.headers = { 'content-type': 'application/pdf' };
+      callback(res);
+    });
+    req.destroy = (err) => req.emit('error', err);
+    return req;
+  };
+  const publicDns = async () => [{ address: '8.8.8.8', family: 4 }];
+  const approved = async () => true;
+  await assert.rejects(() => fetchPdfFromUrl('http://example.test/a.pdf', { confirmDownload: approved }), /HTTPS/);
+  await assert.rejects(() => fetchPdfFromUrl('https://user:pass@example.test/a.pdf', { confirmDownload: approved }), /credenciales/);
+  await assert.rejects(() => fetchPdfFromUrl('https://internal.example/a.pdf', {
+    resolveAddresses: async () => [{ address: '169.254.169.254', family: 4 }],
+    requestImpl: fakeRequest(Buffer.from('%PDF-1.4')),
+    confirmDownload: approved,
+  }), /dirección pública segura/);
+  assert.equal(requests, 0);
+  await assert.rejects(() => fetchPdfFromUrl('https://mixed.example/a.pdf', {
+    resolveAddresses: async () => [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }],
+    requestImpl: fakeRequest(Buffer.from('%PDF-1.4')),
+    confirmDownload: approved,
+  }), /dirección pública segura/);
+  assert.equal(requests, 0, 'a mixed DNS answer cannot choose the private address on a later lookup');
+  await assert.rejects(() => fetchPdfFromUrl('https://public.example/a.pdf', {
+    resolveAddresses: publicDns,
+    requestImpl: fakeRequest(Buffer.from('not a pdf')),
+    confirmDownload: approved,
+  }), /no es un PDF válido/);
+  await assert.rejects(() => fetchPdfFromUrl('https://public.example/a.pdf', {
+    maxBytes: 4,
+    resolveAddresses: publicDns,
+    requestImpl: fakeRequest(Buffer.from('%PDF-1.4')),
+    confirmDownload: approved,
+  }), /demasiado grande/);
+});
+
+test('SSRF address filter blocks private/reserved IPv4 and IPv6 while allowing public addresses', () => {
+  for (const address of ['127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.1', '169.254.169.254', '::1', 'fc00::1', 'fe80::1', '2001:db8::1']) {
+    assert.equal(isPublicAddress(address), false, address);
+  }
+  for (const address of ['8.8.8.8', '93.184.216.34', '2001:4860:4860::8888']) {
+    assert.equal(isPublicAddress(address), true, address);
+  }
+});
+
 if (!SOFTHSM_CONF || !fs.existsSync(SOFTHSM_MODULE)) {
   test('Suite SoftHSM', { skip: !SOFTHSM_CONF ? 'Ejecute scripts/test-softhsm.sh para crear un token temporal' : 'Módulo SoftHSM ausente: ' + SOFTHSM_MODULE }, () => {});
 } else {
@@ -29,7 +143,6 @@ if (!SOFTHSM_CONF || !fs.existsSync(SOFTHSM_MODULE)) {
   const { createLogger } = require('../src/logger');
   const { verifyXmlSignature } = require('../src/xmlsign');
   const { verifyPdfSignature, extractPdfSignature } = require('../src/pdfsign');
-  const { fetchPdfFromUrl } = require('../src/fetchpdf');
 
   const TEST_PIN = '1234'; // PIN del token de prueba SoftHSM, no del ePass real
   const PORT = 14973;
@@ -41,6 +154,7 @@ if (!SOFTHSM_CONF || !fs.existsSync(SOFTHSM_MODULE)) {
   let ca;
   let prompts;
   let lastConfirm;
+  let lastDownloadConfirm;
   let certHash;
 
   function request(method, urlPath, { headers = {}, body = null, port = PORT, hostname = 'localhost' } = {}) {
@@ -116,21 +230,22 @@ if (!SOFTHSM_CONF || !fs.existsSync(SOFTHSM_MODULE)) {
       trustedOriginsFile: path.join(tmpDir, 'trusted-origins.json'),
       dashboardFile: path.join(PROJECT, 'ui', 'index.html'),
       pidFile: path.join(tmpDir, 'bridge.pid'),
-      fileOrigins: [SCBA_ORIGIN],
       allowRemotePdf: true,
     });
     ca = fs.readFileSync(config.tlsCa);
     const logger = createLogger({ logFile, echo: false });
     token = new Pkcs11Token({ modulePath: SOFTHSM_MODULE });
     token.initialize();
-    prompts = { pin: 0, confirm: 0 };
+    prompts = { pin: 0, confirm: 0, download: 0 };
     lastConfirm = null;
+    lastDownloadConfirm = null;
     bridge = createBridgeServer({
       config,
       token,
       logger,
       pinProvider: async () => { prompts.pin += 1; return Buffer.from(TEST_PIN, 'utf8'); },
       confirmProvider: async (opts) => { prompts.confirm += 1; lastConfirm = opts; return true; },
+      downloadConfirmProvider: async (opts) => { prompts.download += 1; lastDownloadConfirm = opts; return true; },
     });
     await bridge.start();
   });
@@ -405,7 +520,7 @@ if (!SOFTHSM_CONF || !fs.existsSync(SOFTHSM_MODULE)) {
     assert.deepEqual(JSON.parse(fs.readFileSync(config.trustedOriginsFile, 'utf8')).origins, []);
   });
 
-  test('Rechaza JSON inválido, documento ausente y PDF remoto fuera de origen', { timeout: 30000 }, async () => {
+  test('Rechaza JSON inválido, documento ausente y PDF remoto dirigido a loopback', { timeout: 30000 }, async () => {
     const badJson = await request('POST', '/signXML', {
       headers: { Origin: SCBA_ORIGIN, 'Content-Type': 'text/plain' },
       body: '{no-es-json',
@@ -418,54 +533,12 @@ if (!SOFTHSM_CONF || !fs.existsSync(SOFTHSM_MODULE)) {
 
     const remoteBad = await postJson('/signPDF', {
       contentType: 'files',
-      files: ['https://evil.example/adjunto.pdf'],
+      files: ['https://127.0.0.1/adjunto.pdf'],
       certificates: [{ certHash }],
       options: ['XSIGN_OPTION_RETURN_BYTES', 'XSIGN_OPTION_SHA256'],
     }, { contentType: 'text/plain;charset=UTF-8' });
     assert.equal(remoteBad.status, 200);
     assert.equal(remoteBad.json.error, -7);
-  });
-
-  test('fetchPdfFromUrl restringe HTTPS, origen exacto, tamaño y magic PDF', { timeout: 30000 }, async () => {
-    const key = fs.readFileSync(path.join(PROJECT, 'certs', 'localhost.key'));
-    const cert = fs.readFileSync(path.join(PROJECT, 'certs', 'localhost.crt'));
-    const caFile = fs.readFileSync(path.join(PROJECT, 'certs', 'local-ca.crt'));
-    const server = https.createServer({ key, cert }, (req, res) => {
-      if (req.url === '/ok.pdf') {
-        res.writeHead(200, { 'Content-Type': 'application/pdf' });
-        res.end(Buffer.from('%PDF-1.4\n% prueba\n'));
-      } else if (req.url === '/redir.pdf') {
-        res.writeHead(302, { Location: '/ok.pdf' });
-        res.end();
-      } else if (req.url === '/redir-evil.pdf') {
-        res.writeHead(302, { Location: 'https://evil.example/ok.pdf' });
-        res.end();
-      } else if (req.url === '/no.pdf') {
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end('<html>no pdf</html>');
-      } else {
-        res.writeHead(404); res.end('no');
-      }
-    });
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const port = server.address().port;
-    const origin = `https://localhost:${port}`;
-    try {
-      const ok = await fetchPdfFromUrl(origin + '/ok.pdf', { allowedOrigins: [origin], ca: caFile, timeoutMs: 5000 });
-      assert.equal(ok.buffer.subarray(0, 5).toString('latin1'), '%PDF-');
-
-      const redirected = await fetchPdfFromUrl(origin + '/redir.pdf', { allowedOrigins: [origin], ca: caFile, timeoutMs: 5000 });
-      assert.equal(redirected.buffer.subarray(0, 5).toString('latin1'), '%PDF-');
-      assert.equal(redirected.url.pathname, '/ok.pdf');
-
-      await assert.rejects(() => fetchPdfFromUrl(origin + '/redir-evil.pdf', { allowedOrigins: [origin], ca: caFile, timeoutMs: 5000 }), /Origen/);
-      await assert.rejects(() => fetchPdfFromUrl('http://localhost:' + port + '/ok.pdf', { allowedOrigins: ['http://localhost:' + port], ca: caFile, timeoutMs: 5000 }), /HTTPS/);
-      await assert.rejects(() => fetchPdfFromUrl(origin + '/ok.pdf', { allowedOrigins: ['https://otro.example'], ca: caFile, timeoutMs: 5000 }), /Origen/);
-      await assert.rejects(() => fetchPdfFromUrl(origin + '/no.pdf', { allowedOrigins: [origin], ca: caFile, timeoutMs: 5000 }), /PDF/);
-      await assert.rejects(() => fetchPdfFromUrl(origin + '/ok.pdf', { allowedOrigins: [origin], ca: caFile, timeoutMs: 5000, maxBytes: 4 }), /demasiado grande/);
-    } finally {
-      await new Promise((resolve) => server.close(resolve));
-    }
   });
 
   test('diag verifica C_GetTokenInfo y no confunde slot con token listo', { timeout: 30000 }, () => {
