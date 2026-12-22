@@ -27,6 +27,8 @@ jobs:
         with:
           path: website
           node-version: 24
+      - name: Audit website dependencies
+        run: npm audit --prefix website
 
   deploy:
     needs: build

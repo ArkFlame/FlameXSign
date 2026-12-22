@@ -10,5 +10,8 @@
   },
   "dependencies": {
     "astro": "^7.1.6"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }
