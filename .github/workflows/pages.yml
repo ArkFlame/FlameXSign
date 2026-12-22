@@ -20,6 +20,8 @@ jobs:
       pages: write
       id-token: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
       - name: Build Astro site
         uses: withastro/action@v6
         with:
