@@ -18,6 +18,3 @@ __pycache__/
 *.key
 *.p12
 *.pfx
-
-# Vendor PKCS#11 driver (not covered by the project license)
-drivers/libcastle.so
